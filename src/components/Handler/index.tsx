@@ -62,6 +62,9 @@ const Handler: React.FC<HandlerProps> = ({
   const [yValueRef, yInputRef] = useValEntity();
 
   const [keyPressing, setKeyPressing] = React.useState(false);
+  // Mirror keyPressing synchronously so native range input events in the same
+  // keydown turn see the active press before React commits the state update.
+  const keyPressingRef = React.useRef(false);
 
   // Only the active axis is in the tab order; x is the initial axis.
   const [activeAxis, setActiveAxis] = React.useState<'x' | 'y' | null>(null);
@@ -111,6 +114,7 @@ const Handler: React.FC<HandlerProps> = ({
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
       return;
     }
+    keyPressingRef.current = false;
     setKeyPressing(false);
 
     // Blur can interrupt a key press before keyup.
@@ -124,6 +128,7 @@ const Handler: React.FC<HandlerProps> = ({
       return;
     }
 
+    keyPressingRef.current = true;
     setKeyPressing(true);
 
     switch (event.key) {
@@ -164,6 +169,7 @@ const Handler: React.FC<HandlerProps> = ({
     if (!VALUE_KEYS.includes(event.key)) {
       return;
     }
+    keyPressingRef.current = false;
     setKeyPressing(false);
     completeInteraction();
   };
@@ -176,7 +182,7 @@ const Handler: React.FC<HandlerProps> = ({
     const axisEntity = axis === 'x' ? x : y;
     const next = Number(event.target.value);
 
-    if (keyPressing) {
+    if (keyPressingRef.current) {
       const valueRef = axis === 'x' ? xValueRef : yValueRef;
       valueRef.current = next;
       axisEntity.onChange(next);

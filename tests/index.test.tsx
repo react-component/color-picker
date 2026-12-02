@@ -1348,5 +1348,42 @@ describe('ColorPicker', () => {
         'hsb(215, 91%, 100%)',
       );
     });
+
+    it('Should defer onChangeComplete until keyup for native range keys', () => {
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      render(
+        <ColorPicker
+          defaultValue={defaultColor}
+          onChange={onChange}
+          onChangeComplete={onChangeComplete}
+        />,
+      );
+
+      const hue = screen.getByLabelText('Hue') as HTMLInputElement;
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )?.set;
+
+      // In browsers, native range input fires before React commits keyPressing state.
+      act(() => {
+        hue.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }),
+        );
+        valueSetter?.call(hue, '180');
+        hue.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChangeComplete).not.toHaveBeenCalled();
+
+      fireEvent.change(hue, { target: { value: '150' } });
+      expect(onChangeComplete).not.toHaveBeenCalled();
+
+      fireEvent.keyUp(hue, { key: 'PageDown' });
+      expect(onChangeComplete).toHaveBeenCalledTimes(1);
+      expect(onChangeComplete.mock.calls[0][0].getHue()).toBe(150);
+    });
   });
 });

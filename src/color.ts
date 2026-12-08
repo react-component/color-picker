@@ -16,8 +16,8 @@ const convertHsb2Hsv = (color: ColorGenInput): ColorInput => {
       v: b,
     } as HSV;
   }
-  if (typeof color === 'string' && /hsb/.test(color)) {
-    return color.replace(/hsb/, 'hsv');
+  if (typeof color === 'string' && /hsb/i.test(color)) {
+    return color.replace(/hsb/i, 'hsv');
   }
   return color as ColorInput;
 };

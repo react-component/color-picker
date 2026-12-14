@@ -95,7 +95,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
 
     // ============================ Color =============================
     const [colorValue, setColorValue] = useColorState(
-      defaultValue || defaultColor,
+      defaultValue || defaultValue === 0 ? defaultValue : defaultColor,
       value,
     );
     const alphaColor = useMemo(
@@ -105,7 +105,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
 
     // ============================ Events ============================
     const handleChange: BaseColorPickerProps['onChange'] = (data, type) => {
-      if (!value) {
+      if (value === undefined) {
         setColorValue(data);
       }
       onChange?.(data, type);

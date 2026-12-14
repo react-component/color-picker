@@ -105,6 +105,32 @@ describe('ColorPicker', () => {
     expect(container.querySelector('.rc-color-picker-panel')).toBeTruthy();
   });
 
+  it.each([
+    [0, 'rgb(0, 0, 0)'],
+    [0x123456, 'rgb(18, 52, 86)'],
+  ] as const)('renders packed RGB color %i', (value, background) => {
+    const { container, rerender } = render(
+      <ColorPicker defaultValue={value} />,
+    );
+    const swatch = container.querySelector(
+      '.rc-color-picker-color-block-inner',
+    );
+
+    expect(swatch).toHaveStyle({ background });
+    rerender(<ColorPicker value={value} />);
+    expect(swatch).toHaveStyle({ background });
+    expect(new Color(value).toRgbString()).toBe(background.replace(/ /g, ''));
+  });
+
+  it.each(['', NaN])('keeps the default fallback for %s', defaultValue => {
+    const { container } = render(<ColorPicker defaultValue={defaultValue} />);
+    const swatch = container.querySelector(
+      '.rc-color-picker-color-block-inner',
+    );
+
+    expect(swatch).toHaveStyle({ background: 'rgb(22, 119, 255)' });
+  });
+
   it('Should component onChange work on no control mode', () => {
     const spyDom = spyElementPrototypes(HTMLElement, {
       getBoundingClientRect: () => ({

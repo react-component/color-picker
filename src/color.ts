@@ -5,6 +5,9 @@ import type { ColorGenInput, HSB } from './interface';
 export const getRoundNumber = (value: number) => Math.round(Number(value || 0));
 
 const convertHsb2Hsv = (color: ColorGenInput): ColorInput => {
+  if (typeof color === 'number') {
+    return { r: color >> 16, g: (color & 0xff00) >> 8, b: color & 0xff };
+  }
   if (color instanceof FastColor) {
     return color;
   }

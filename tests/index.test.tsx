@@ -369,6 +369,54 @@ describe('ColorPicker', () => {
     }
   });
 
+  it.each(['mouse', 'touch'])('Stops an active %s drag when disabled', kind => {
+    const spyDom = spyElementPrototypes(HTMLElement, {
+      getBoundingClientRect: () => ({ x: 0, y: 100, width: 100, height: 100 }),
+    });
+    const onChange = vi.fn();
+    const onChangeComplete = vi.fn();
+    const props = { defaultValue: defaultColor, onChange, onChangeComplete };
+    try {
+      const { container, rerender } = render(<ColorPicker {...props} />);
+      const handle = container.querySelector('.rc-color-picker-handler');
+      const start = () => {
+        if (kind === 'touch') {
+          fireEvent.touchStart(handle, {
+            touches: [{ pageX: 10, pageY: 120 }],
+          });
+        } else {
+          fireEvent.mouseDown(handle, { clientX: 10, clientY: 120 });
+        }
+      };
+      start();
+      expect(onChange).toHaveBeenCalled();
+      rerender(<ColorPicker {...props} disabled />);
+      onChange.mockClear();
+      const move =
+        kind === 'touch'
+          ? createEvent.touchMove(document, {
+              touches: [{ pageX: 75, pageY: 175 }],
+            })
+          : Object.assign(new Event('mousemove', { cancelable: true }), {
+              pageX: 75,
+              pageY: 175,
+            });
+      fireEvent(document, move);
+      fireEvent(document, new Event(kind === 'touch' ? 'touchend' : 'mouseup'));
+      expect(move.defaultPrevented).toBe(false);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onChangeComplete).not.toHaveBeenCalled();
+
+      rerender(<ColorPicker {...props} />);
+      start();
+      fireEvent(document, new Event(kind === 'touch' ? 'touchend' : 'mouseup'));
+      expect(onChange).toHaveBeenCalled();
+      expect(onChangeComplete).toHaveBeenCalledTimes(1);
+    } finally {
+      spyDom.mockRestore();
+    }
+  });
+
   describe('multi-touch drag', () => {
     const touch = (pageX: number) => ({ touches: [{ pageX, pageY: 150 }] });
 

@@ -71,6 +71,12 @@ function useColorDrag(
 
   useEffect(() => removeListeners, []);
 
+  useEffect(() => {
+    if (disabledDrag) {
+      removeListeners();
+    }
+  }, [disabledDrag]);
+
   const updateOffset: EventHandle = e => {
     const { pageX, pageY } = getPosition(e);
     const {

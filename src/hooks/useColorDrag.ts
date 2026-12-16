@@ -17,6 +17,7 @@ interface useColorDragProps {
   direction?: 'x' | 'y';
   onDragChange?: (offset: TransformOffset) => void;
   onDragChangeComplete?: () => void;
+  onDragCancel?: () => void;
   calculate?: () => TransformOffset;
   /** Disabled drag */
   disabledDrag?: boolean;
@@ -44,6 +45,7 @@ function useColorDrag(
     direction,
     onDragChange,
     onDragChangeComplete,
+    onDragCancel,
     calculate,
     color,
     disabledDrag,
@@ -74,8 +76,9 @@ function useColorDrag(
   useEffect(() => {
     if (disabledDrag) {
       removeListeners();
+      onDragCancel?.();
     }
-  }, [disabledDrag]);
+  }, [disabledDrag, onDragCancel]);
 
   const updateOffset: EventHandle = e => {
     const { pageX, pageY } = getPosition(e);
@@ -124,6 +127,8 @@ function useColorDrag(
     removeListeners();
     if (!canceled) {
       onDragChangeComplete?.();
+    } else {
+      onDragCancel?.();
     }
   };
 

@@ -120,6 +120,10 @@ function useColorDrag(
   };
 
   const onDragStop: EventHandle = e => {
+    if ('button' in e && e.button !== 0) {
+      return;
+    }
+
     const canceled = e.type === 'touchcancel';
     if (!canceled) {
       e.preventDefault();
@@ -133,6 +137,10 @@ function useColorDrag(
   };
 
   const onDragStart: EventHandle = e => {
+    if ('button' in e && e.button !== 0) {
+      return;
+    }
+
     // https://github.com/ant-design/ant-design/issues/43529
     removeListeners();
 

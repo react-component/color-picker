@@ -461,6 +461,68 @@ describe('ColorPicker', () => {
     },
   );
 
+  describe('mouse drag buttons', () => {
+    let spyDom: ReturnType<typeof spyElementPrototypes>;
+
+    beforeEach(() => {
+      spyDom = spyElementPrototypes(HTMLElement, {
+        getBoundingClientRect: () => ({
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+        }),
+      });
+    });
+
+    afterEach(() => {
+      spyDom.mockRestore();
+    });
+
+    it.each([1, 2])('does not start a drag with mouse button %i', button => {
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      const { container } = render(
+        <ColorPicker onChange={onChange} onChangeComplete={onChangeComplete} />,
+      );
+
+      for (const control of ['select', 'slider-hue', 'slider-alpha']) {
+        const picker = container.querySelector(`.rc-color-picker-${control}`);
+        fireEvent.mouseDown(picker, { button, clientX: 40, clientY: 40 });
+        fireEvent.mouseMove(document, { clientX: 60, clientY: 60 });
+        const mouseUp = createEvent.mouseUp(document, { button });
+        fireEvent(document, mouseUp);
+        expect(mouseUp.defaultPrevented).toBe(false);
+      }
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onChangeComplete).not.toHaveBeenCalled();
+    });
+
+    it('keeps a primary drag active when another mouse button is released', () => {
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      const { container } = render(
+        <ColorPicker onChange={onChange} onChangeComplete={onChangeComplete} />,
+      );
+      const picker = container.querySelector('.rc-color-picker-select');
+      fireEvent.mouseDown(picker, { button: 0, clientX: 30, clientY: 30 });
+      fireEvent.mouseDown(picker, { button: 2, clientX: 40, clientY: 40 });
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      fireEvent.mouseUp(document, { button: 2 });
+      expect(onChangeComplete).not.toHaveBeenCalled();
+
+      fireEvent.mouseMove(document, { clientX: 60, clientY: 60 });
+      fireEvent.mouseUp(document, { button: 0 });
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChangeComplete).toHaveBeenCalledTimes(1);
+
+      fireEvent.mouseMove(document, { clientX: 80, clientY: 80 });
+      expect(onChange).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('multi-touch drag', () => {
     const touch = (pageX: number) => ({ touches: [{ pageX, pageY: 150 }] });
 

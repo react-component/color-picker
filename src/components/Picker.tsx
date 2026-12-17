@@ -35,6 +35,10 @@ const Picker: FC<PickerProps> = ({
     onChangeComplete?.(latest);
   };
 
+  const cancelColor = useEvent(() => {
+    colorRef.current = null;
+  });
+
   // ============================= Drag =============================
   const onDragChange = useEvent((offsetValue: TransformOffset) => {
     const calcColor = calculateColor({
@@ -54,6 +58,7 @@ const Picker: FC<PickerProps> = ({
     calculate: () => calcOffset(color),
     onDragChange,
     onDragChangeComplete: completeColor,
+    onDragCancel: cancelColor,
     disabledDrag: disabled,
   });
   // =========================== Keyboard ===========================

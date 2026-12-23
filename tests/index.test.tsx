@@ -325,6 +325,51 @@ describe('ColorPicker', () => {
     spyDom.mockRestore();
   });
 
+  it.each(['mouse', 'touch'])('tracks %s drags inside an iframe', kind => {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const doc = frame.contentDocument;
+    const container = doc.body.appendChild(doc.createElement('div'));
+    const spyDom = spyElementPrototypes(doc.defaultView.HTMLElement, {
+      getBoundingClientRect: () => ({ x: 0, y: 100, width: 100, height: 100 }),
+    });
+    const onChange = vi.fn();
+    const onChangeComplete = vi.fn();
+    const { unmount } = render(
+      <ColorPicker onChange={onChange} onChangeComplete={onChangeComplete} />,
+      { container },
+    );
+
+    try {
+      const handle = container.querySelector('.rc-color-picker-handler');
+      if (kind === 'mouse') {
+        fireEvent.mouseDown(handle, { clientX: 10, clientY: 110 });
+      } else {
+        fireEvent.touchStart(handle, { touches: [{ pageX: 10, pageY: 110 }] });
+      }
+      onChange.mockClear();
+      fireEvent.mouseMove(document.body, { clientX: 30, clientY: 120 });
+      expect(onChange).not.toHaveBeenCalled();
+
+      if (kind === 'mouse') {
+        fireEvent.mouseMove(doc.body, { clientX: 75, clientY: 120 });
+        fireEvent.mouseUp(doc.body);
+      } else {
+        doc.documentElement.scrollLeft = 30;
+        fireEvent.touchMove(doc.body, {
+          touches: [{ pageX: 105, pageY: 120 }],
+        });
+        fireEvent.touchEnd(doc.body);
+      }
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.calls[0][0].toHsb().s).toBeCloseTo(0.75);
+      expect(onChangeComplete).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+      spyDom.mockRestore();
+      frame.remove();
+    }
+  });
+
   it('Should stop dragging on touch cancel without completing the change', () => {
     const spyDom = spyElementPrototypes(HTMLElement, {
       getBoundingClientRect: () => ({

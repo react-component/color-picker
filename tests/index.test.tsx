@@ -211,7 +211,7 @@ describe('ColorPicker', () => {
       9999,
     );
     expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(0, 100%, 0%)',
+      'hsb(359, 100%, 0%)',
     );
 
     doMouseMove(
@@ -220,7 +220,7 @@ describe('ColorPicker', () => {
       0,
     );
     expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsba(0, 100%, 0%, 0)',
+      'hsba(359, 100%, 0%, 0)',
     );
 
     spyDom.mockRestore();
@@ -261,7 +261,7 @@ describe('ColorPicker', () => {
       9999,
     );
     expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(0, 100%, 0%)',
+      'hsb(359, 100%, 0%)',
     );
 
     doMouseMove(
@@ -270,7 +270,7 @@ describe('ColorPicker', () => {
       0,
     );
     expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsba(0, 100%, 0%, 0)',
+      'hsba(359, 100%, 0%, 0)',
     );
 
     spyDom.mockRestore();
@@ -310,7 +310,7 @@ describe('ColorPicker', () => {
       9999,
     );
     expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(0, 100%, 0%)',
+      'hsb(359, 100%, 0%)',
     );
 
     doTouchMove(
@@ -319,7 +319,7 @@ describe('ColorPicker', () => {
       0,
     );
     expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsba(0, 100%, 0%, 0)',
+      'hsba(359, 100%, 0%, 0)',
     );
 
     spyDom.mockRestore();
@@ -806,9 +806,14 @@ describe('ColorPicker', () => {
       100,
     );
     expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(0, 91%, 100%)',
+      'hsb(359, 91%, 100%)',
     );
-    expect(changeInfo).toEqual({ type: 'hue', value: 0 });
+    expect(changeInfo).toEqual({ type: 'hue', value: 359 });
+    // The handle stays where the drag ended instead of jumping to the start
+    const { left } = container.querySelector<HTMLElement>(
+      '.rc-color-picker-slider-hue .rc-color-picker-palette > div',
+    ).style;
+    expect(parseFloat(left)).toBeCloseTo((359 / 360) * 100);
 
     spy.mockRestore();
   });

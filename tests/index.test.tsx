@@ -624,6 +624,32 @@ describe('ColorPicker', () => {
       expect(onChangeComplete).toHaveBeenCalledTimes(1);
     });
 
+    it('ignores a touch start with no contact and leaves no listeners behind', () => {
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      const { container } = render(
+        <ColorPicker
+          defaultValue={defaultColor}
+          onChange={onChange}
+          onChangeComplete={onChangeComplete}
+        />,
+      );
+
+      fireEvent.touchStart(
+        container.querySelector('.rc-color-picker-handler'),
+        {
+          touches: [],
+          changedTouches: [],
+        },
+      );
+      const move = createEvent.touchMove(document, touch(40));
+      fireEvent(document, move);
+      fireEvent.touchEnd(document);
+      expect(move.defaultPrevented).toBe(false);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onChangeComplete).not.toHaveBeenCalled();
+    });
+
     it('Should stop listening to touch events after touchend', () => {
       const onChange = vi.fn();
       const onChangeComplete = vi.fn();

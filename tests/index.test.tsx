@@ -533,6 +533,61 @@ describe('ColorPicker', () => {
       spyDom.mockRestore();
     });
 
+    it.each(['touchEnd', 'touchCancel'] as const)(
+      'keeps the latest drag active after another contact dispatches %s',
+      stop => {
+        const onChange = vi.fn();
+        const onChangeComplete = vi.fn();
+        const { container } = render(
+          <ColorPicker
+            defaultValue={defaultColor}
+            onChange={onChange}
+            onChangeComplete={onChangeComplete}
+          />,
+        );
+        const handler = container.querySelector('.rc-color-picker-handler');
+        const first = { identifier: 7, pageX: 10, pageY: 150 };
+        const second = { identifier: 0, pageX: 65, pageY: 150 };
+        fireEvent.touchStart(handler, {
+          touches: [first],
+          changedTouches: [first],
+        });
+        fireEvent.touchStart(handler, {
+          touches: [first, second],
+          changedTouches: [second],
+        });
+        expect(onChange.mock.lastCall[0].toHsb().s).toBeCloseTo(0.65);
+
+        const next = { ...second, pageX: 70 };
+        fireEvent.touchMove(document, {
+          touches: [first, next],
+          changedTouches: [first, next],
+        });
+        expect(onChange.mock.lastCall[0].toHsb().s).toBeCloseTo(0.7);
+
+        onChange.mockClear();
+        fireEvent.touchMove(document, {
+          touches: [next, first],
+          changedTouches: [first],
+        });
+        fireEvent[stop](document, {
+          touches: [next],
+          changedTouches: [first],
+        });
+        expect(onChange).not.toHaveBeenCalled();
+        expect(onChangeComplete).not.toHaveBeenCalled();
+
+        const moved = { ...second, pageX: 80 };
+        fireEvent.touchMove(document, {
+          touches: [moved],
+          changedTouches: [moved],
+        });
+        fireEvent.touchEnd(document, { touches: [], changedTouches: [moved] });
+        expect(onChangeComplete).toHaveBeenCalledTimes(1);
+        expect(onChangeComplete.mock.calls[0][0].toHsb().s).toBeCloseTo(0.8);
+      },
+    );
+
     it('Should stop listening to touch events after touchend', () => {
       const onChange = vi.fn();
       const onChangeComplete = vi.fn();

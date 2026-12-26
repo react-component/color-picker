@@ -23,8 +23,9 @@ interface useColorDragProps {
   disabledDrag?: boolean;
 }
 
-function getPosition(e: EventType, doc: Document) {
-  const obj = 'touches' in e ? e.touches[0] : e;
+type Point = Pick<MouseEvent, 'pageX' | 'pageY'>;
+
+function getPosition(obj: Point, doc: Document) {
   const scrollXOffset =
     doc.documentElement.scrollLeft ||
     doc.body.scrollLeft ||
@@ -54,6 +55,7 @@ function useColorDrag(
   } = props;
   const [offsetValue, setOffsetValue] = useState({ x: 0, y: 0 });
   const cleanupRef = useRef<() => void>(null);
+  const touchIdRef = useRef<number | undefined>(undefined);
 
   // Always get position from `color`
   useEffect(() => {
@@ -74,8 +76,11 @@ function useColorDrag(
     }
   }, [disabledDrag, onDragCancel]);
 
-  const updateOffset: EventHandle = e => {
-    const { pageX, pageY } = getPosition(e, containerRef.current.ownerDocument);
+  const updateOffset = (point: Point) => {
+    const { pageX, pageY } = getPosition(
+      point,
+      containerRef.current.ownerDocument,
+    );
     const {
       x: rectX,
       y: rectY,
@@ -108,12 +113,31 @@ function useColorDrag(
     onDragChange?.(calcOffset);
   };
 
+  function getDragPoint(e: EventType) {
+    if (!('touches' in e)) {
+      return e;
+    }
+    const list = e.changedTouches?.length ? e.changedTouches : e.touches;
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].identifier === touchIdRef.current) {
+        return list[i];
+      }
+    }
+    return undefined;
+  }
+
   const onDragMove: EventHandle = e => {
-    e.preventDefault();
-    updateOffset(e);
+    const point = getDragPoint(e);
+    if (point) {
+      e.preventDefault();
+      updateOffset(point);
+    }
   };
 
   const onDragStop: EventHandle = e => {
+    if ('touches' in e && e.changedTouches?.length && !getDragPoint(e)) {
+      return;
+    }
     const canceled = e.type === 'touchcancel';
     if (!canceled) {
       e.preventDefault();
@@ -133,6 +157,12 @@ function useColorDrag(
     if (disabledDrag) {
       return;
     }
+    // The new drag replaces any previous one, even if its finger is still down.
+    const start = 'touches' in e ? (e.changedTouches?.[0] ?? e.touches[0]) : e;
+    if (!start) {
+      return;
+    }
+    touchIdRef.current = 'identifier' in start ? start.identifier : undefined;
     const doc = containerRef.current.ownerDocument;
     doc.addEventListener('mousemove', onDragMove);
     doc.addEventListener('mouseup', onDragStop);
@@ -152,7 +182,7 @@ function useColorDrag(
       doc.removeEventListener('touchcancel', onDragStop);
     };
     try {
-      updateOffset(e);
+      updateOffset(start);
     } catch (error) {
       removeListeners();
       onDragCancel?.();

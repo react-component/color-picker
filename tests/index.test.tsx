@@ -588,6 +588,42 @@ describe('ColorPicker', () => {
       },
     );
 
+    it.each(['touch', 'mouse'])('isolates an active %s drag', kind => {
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      const { container } = render(
+        <ColorPicker
+          defaultValue={defaultColor}
+          onChange={onChange}
+          onChangeComplete={onChangeComplete}
+        />,
+      );
+      const handle = container.querySelector('.rc-color-picker-handler');
+      if (kind === 'touch') {
+        fireEvent.touchStart(handle, touch(20));
+      } else {
+        fireEvent.mouseDown(handle, { clientX: 20, clientY: 150 });
+      }
+
+      const finish = (input: string) => {
+        if (input === 'touch') {
+          fireEvent.touchMove(document, touch(80));
+          fireEvent.touchEnd(document);
+        } else {
+          fireEvent.mouseMove(document, { clientX: 80, clientY: 150 });
+          fireEvent.mouseUp(document);
+        }
+      };
+      onChange.mockClear();
+      finish(kind === 'touch' ? 'mouse' : 'touch');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onChangeComplete).not.toHaveBeenCalled();
+
+      finish(kind);
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChangeComplete).toHaveBeenCalledTimes(1);
+    });
+
     it('Should stop listening to touch events after touchend', () => {
       const onChange = vi.fn();
       const onChangeComplete = vi.fn();

@@ -164,15 +164,15 @@ function useColorDrag(
     }
     touchIdRef.current = 'identifier' in start ? start.identifier : undefined;
     const doc = containerRef.current.ownerDocument;
-    doc.addEventListener('mousemove', onDragMove);
-    doc.addEventListener('mouseup', onDragStop);
-    // Browsers treat document-level touch listeners as passive by default,
-    // which makes preventDefault() a no-op and lets the page scroll during a
-    // drag. The listener only exists while a drag is in progress, so opting
-    // out of passive costs nothing for normal scrolling.
-    doc.addEventListener('touchmove', onDragMove, { passive: false });
-    doc.addEventListener('touchend', onDragStop);
-    doc.addEventListener('touchcancel', onDragStop);
+    if ('touches' in e) {
+      // A passive document listener would let the page scroll during the drag.
+      doc.addEventListener('touchmove', onDragMove, { passive: false });
+      doc.addEventListener('touchend', onDragStop);
+      doc.addEventListener('touchcancel', onDragStop);
+    } else {
+      doc.addEventListener('mousemove', onDragMove);
+      doc.addEventListener('mouseup', onDragStop);
+    }
     // Keep the document and handlers that started this drag, even after unmount.
     cleanupRef.current = () => {
       doc.removeEventListener('mousemove', onDragMove);

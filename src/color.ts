@@ -4,6 +4,11 @@ import type { ColorGenInput, HSB } from './interface';
 
 export const getRoundNumber = (value: number) => Math.round(Number(value || 0));
 
+const toRgbChannel = (value: number | string) =>
+  typeof value === 'string' && value.trim().endsWith('%')
+    ? Math.round((parseFloat(value) / 100) * 255)
+    : Number(value);
+
 const convertHsb2Hsv = (color: ColorGenInput): ColorInput => {
   if (typeof color === 'number') {
     return { r: color >> 16, g: (color & 0xff00) >> 8, b: color & 0xff };
@@ -18,6 +23,20 @@ const convertHsb2Hsv = (color: ColorGenInput): ColorInput => {
       ...resets,
       v: b,
     } as HSV;
+  }
+  if (
+    color &&
+    typeof color === 'object' &&
+    'r' in color &&
+    'g' in color &&
+    'b' in color
+  ) {
+    return {
+      r: toRgbChannel(color.r),
+      g: toRgbChannel(color.g),
+      b: toRgbChannel(color.b),
+      a: 'a' in color ? color.a : undefined,
+    };
   }
   if (typeof color === 'string' && /hsb/i.test(color)) {
     return color.replace(/hsb/i, 'hsv');

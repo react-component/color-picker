@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import React, { forwardRef, useMemo } from 'react';
-import { ColorPickerPrefixCls, defaultColor } from './util';
+import { ColorPickerPrefixCls, defaultColor, MAX_HUE } from './util';
 
 import { clsx } from 'clsx';
 import { Color } from './color';
@@ -168,7 +168,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
               {...sharedSliderProps}
               type="hue"
               colors={HUE_COLORS}
-              max={359}
+              max={MAX_HUE}
               value={colorValue.getHue()}
               onChange={onHueChange}
               onChangeComplete={onHueChangeComplete}

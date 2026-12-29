@@ -14,6 +14,9 @@ export const generateColor = (color: ColorGenInput): Color => {
   return new Color(color);
 };
 
+// Hue is circular: 360 is the same color as 0, which sits at the other end of the slider.
+export const MAX_HUE = 359;
+
 export const defaultColor = generateColor('#1677ff');
 
 export const calculateColor = (props: {
@@ -40,7 +43,7 @@ export const calculateColor = (props: {
       case 'hue':
         return generateColor({
           ...hsb,
-          h: hueOffset <= 0 ? 0 : hueOffset,
+          h: Math.min(MAX_HUE, Math.max(0, hueOffset)),
         });
       case 'alpha':
         return generateColor({

@@ -23,8 +23,9 @@ interface useColorDragProps {
   disabledDrag?: boolean;
 }
 
-function getPosition(e: EventType, doc: Document) {
-  const obj = 'touches' in e ? e.touches[0] : e;
+type Point = Pick<MouseEvent, 'pageX' | 'pageY'>;
+
+function getPosition(obj: Point, doc: Document) {
   const scrollXOffset =
     doc.documentElement.scrollLeft ||
     doc.body.scrollLeft ||
@@ -54,6 +55,7 @@ function useColorDrag(
   } = props;
   const [offsetValue, setOffsetValue] = useState({ x: 0, y: 0 });
   const cleanupRef = useRef<() => void>(null);
+  const touchIdRef = useRef<number | undefined>(undefined);
 
   // Always get position from `color`
   useEffect(() => {
@@ -74,8 +76,11 @@ function useColorDrag(
     }
   }, [disabledDrag, onDragCancel]);
 
-  const updateOffset: EventHandle = e => {
-    const { pageX, pageY } = getPosition(e, containerRef.current.ownerDocument);
+  const updateOffset = (point: Point) => {
+    const { pageX, pageY } = getPosition(
+      point,
+      containerRef.current.ownerDocument,
+    );
     const {
       x: rectX,
       y: rectY,
@@ -108,9 +113,9 @@ function useColorDrag(
     onDragChange?.(calcOffset);
   };
 
-  const updateDrag: EventHandle = e => {
+  const updateDrag = (point: Point) => {
     try {
-      updateOffset(e);
+      updateOffset(point);
     } catch (error) {
       removeListeners();
       onDragCancel?.();
@@ -118,12 +123,31 @@ function useColorDrag(
     }
   };
 
+  function getDragPoint(e: EventType) {
+    if (!('touches' in e)) {
+      return e;
+    }
+    const list = e.changedTouches?.length ? e.changedTouches : e.touches;
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].identifier === touchIdRef.current) {
+        return list[i];
+      }
+    }
+    return undefined;
+  }
+
   const onDragMove: EventHandle = e => {
-    e.preventDefault();
-    updateDrag(e);
+    const point = getDragPoint(e);
+    if (point) {
+      e.preventDefault();
+      updateDrag(point);
+    }
   };
 
   const onDragStop: EventHandle = e => {
+    if ('touches' in e && e.changedTouches?.length && !getDragPoint(e)) {
+      return;
+    }
     const canceled = e.type === 'touchcancel';
     if (!canceled) {
       e.preventDefault();
@@ -143,16 +167,22 @@ function useColorDrag(
     if (disabledDrag) {
       return;
     }
+    // The new drag replaces any previous one, even if its finger is still down.
+    const start = 'touches' in e ? (e.changedTouches?.[0] ?? e.touches[0]) : e;
+    if (!start) {
+      return;
+    }
+    touchIdRef.current = 'identifier' in start ? start.identifier : undefined;
     const doc = containerRef.current.ownerDocument;
-    doc.addEventListener('mousemove', onDragMove);
-    doc.addEventListener('mouseup', onDragStop);
-    // Browsers treat document-level touch listeners as passive by default,
-    // which makes preventDefault() a no-op and lets the page scroll during a
-    // drag. The listener only exists while a drag is in progress, so opting
-    // out of passive costs nothing for normal scrolling.
-    doc.addEventListener('touchmove', onDragMove, { passive: false });
-    doc.addEventListener('touchend', onDragStop);
-    doc.addEventListener('touchcancel', onDragStop);
+    if ('touches' in e) {
+      // A passive document listener would let the page scroll during the drag.
+      doc.addEventListener('touchmove', onDragMove, { passive: false });
+      doc.addEventListener('touchend', onDragStop);
+      doc.addEventListener('touchcancel', onDragStop);
+    } else {
+      doc.addEventListener('mousemove', onDragMove);
+      doc.addEventListener('mouseup', onDragStop);
+    }
     // Keep the document and handlers that started this drag, even after unmount.
     cleanupRef.current = () => {
       doc.removeEventListener('mousemove', onDragMove);
@@ -161,7 +191,7 @@ function useColorDrag(
       doc.removeEventListener('touchend', onDragStop);
       doc.removeEventListener('touchcancel', onDragStop);
     };
-    updateDrag(e);
+    updateDrag(start);
   };
 
   return [offsetValue, onDragStart];

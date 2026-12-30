@@ -87,6 +87,11 @@ function useColorDrag(
       width,
       height,
     } = containerRef.current.getBoundingClientRect();
+    // A collapsed panel cannot map pointer coordinates to color channels.
+    if (!width || (direction !== 'x' && !height)) {
+      return false;
+    }
+
     const { width: targetWidth, height: targetHeight } =
       targetRef.current.getBoundingClientRect();
 

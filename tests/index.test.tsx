@@ -726,6 +726,34 @@ describe('ColorPicker', () => {
     expect(container).toMatchSnapshot();
   });
 
+  it.each([
+    [0, 100],
+    [100, 0],
+  ])('ignores a collapsed %i × %i palette during a drag', (width, height) => {
+    const onChange = vi.fn();
+    const { container } = render(<ColorPicker onChange={onChange} />);
+    const palette = container.querySelector('.rc-color-picker-select');
+    const handle = palette.querySelector(
+      '.rc-color-picker-handler',
+    ).parentElement;
+    vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 12, 12),
+    );
+    const rect = vi.spyOn(palette, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(0, 0, 100, 100));
+    fireEvent.mouseDown(palette, { clientX: 20, clientY: 30 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    rect.mockReturnValue(new DOMRect(0, 0, width, height));
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 50 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    rect.mockReturnValue(new DOMRect(0, 0, 100, 100));
+    fireEvent.mouseMove(document, { clientX: 60, clientY: 70 });
+    fireEvent.mouseUp(document);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
   it('Should drag boundary cases work', () => {
     const spyDom = spyElementPrototypes(HTMLElement, {
       getBoundingClientRect: () => ({

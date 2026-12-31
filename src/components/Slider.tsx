@@ -25,13 +25,16 @@ export interface BaseSliderProps {
   'aria-label'?: string;
 }
 
-const Slider: React.FC<BaseSliderProps> = props => {
+const Slider: React.FC<
+  BaseSliderProps & { onDragCancel?: () => void }
+> = props => {
   const {
     prefixCls,
     colors,
     disabled,
     onChange,
     onChangeComplete,
+    onDragCancel,
     color,
     type,
     min,
@@ -42,7 +45,7 @@ const Slider: React.FC<BaseSliderProps> = props => {
 
   const sliderRef = useRef<HTMLDivElement>(null);
   const transformRef = useRef<HTMLDivElement>(null);
-  const colorRef = useRef<Color>(color);
+  const colorRef = useRef<Color | null>(null);
 
   const getValue = (c: Color) => {
     return type === 'hue' ? c.getHue() : c.a * 100;
@@ -61,6 +64,11 @@ const Slider: React.FC<BaseSliderProps> = props => {
     onChange(getValue(calcColor));
   });
 
+  const cancelDrag = useEvent(() => {
+    colorRef.current = null;
+    onDragCancel?.();
+  });
+
   const [offset, dragStartHandle] = useColorDrag({
     color,
     targetRef: transformRef,
@@ -68,8 +76,11 @@ const Slider: React.FC<BaseSliderProps> = props => {
     calculate: () => calcOffset(color, type),
     onDragChange,
     onDragChangeComplete() {
-      onChangeComplete(getValue(colorRef.current));
+      const latest = colorRef.current ?? color;
+      colorRef.current = null;
+      onChangeComplete(getValue(latest));
     },
+    onDragCancel: cancelDrag,
     direction: 'x',
     disabledDrag: disabled,
   });

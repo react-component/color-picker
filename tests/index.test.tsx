@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import React, { useState } from 'react';
 import { expect } from 'vitest';
+import type { BaseSliderProps } from '../src';
 import ColorPicker, { Color } from '../src';
 import { defaultColor } from '../src/util';
 
@@ -859,6 +860,119 @@ describe('ColorPicker', () => {
     expect(handleChange).toBeCalledTimes(3);
   });
 
+  it('Should keep custom slider completions independent and consume each edit once', () => {
+    const sliders: Partial<Record<BaseSliderProps['type'], BaseSliderProps>> =
+      {};
+    const Slider = (props: BaseSliderProps) => {
+      sliders[props.type] = props;
+      return null;
+    };
+    const onChangeComplete = vi.fn();
+    const props = { components: { slider: Slider }, onChangeComplete };
+    const { rerender } = render(<ColorPicker {...props} value="red" />);
+
+    // The same number can be pending on both sliders.
+    sliders.alpha.onChange(40);
+    sliders.hue.onChange(40);
+    rerender(<ColorPicker {...props} value="rgba(0, 0, 255, 0.2)" />);
+    sliders.alpha.onChangeComplete(40);
+    sliders.hue.onChangeComplete(40);
+    sliders.alpha.onChangeComplete(40);
+
+    // A different completion value takes precedence and ends the edit.
+    sliders.alpha.onChange(60);
+    rerender(<ColorPicker {...props} value="red" />);
+    sliders.alpha.onChangeComplete(0);
+    sliders.alpha.onChangeComplete(60);
+    expect(
+      onChangeComplete.mock.calls.map(([color]) => color.toHsbString()),
+    ).toEqual([
+      'hsba(0, 100%, 100%, 0.40)',
+      'hsb(40, 100%, 100%)',
+      'hsba(240, 100%, 100%, 0.40)',
+      'hsba(0, 100%, 100%, 0)',
+      'hsba(0, 100%, 100%, 0.60)',
+    ]);
+  });
+
+  it.each(['disabledAlpha', 'disabled', 'replacement', 'panel unmount'])(
+    'Discards only canceled slider edits after %s',
+    reason => {
+      const sliders: Partial<Record<BaseSliderProps['type'], BaseSliderProps>> =
+        {};
+      const Slider = (props: BaseSliderProps) => {
+        sliders[props.type] = props;
+        return null;
+      };
+      const onChangeComplete = vi.fn();
+      const props = { components: { slider: Slider }, onChangeComplete };
+      const { rerender } = render(<ColorPicker {...props} value="red" />);
+      sliders.alpha.onChange(40);
+      sliders.hue.onChange(40);
+
+      rerender(
+        <ColorPicker
+          {...props}
+          value="red"
+          disabledAlpha={reason === 'disabledAlpha'}
+          disabled={reason === 'disabled'}
+          panelRender={panel => (reason === 'panel unmount' ? <></> : panel)}
+        />,
+      );
+      const slider = reason === 'replacement' ? React.memo(Slider) : Slider;
+      rerender(
+        <ColorPicker
+          {...props}
+          components={{ slider }}
+          value="rgba(0, 0, 255, 0.2)"
+        />,
+      );
+      sliders.alpha.onChangeComplete(40);
+      sliders.hue.onChangeComplete(40);
+      expect(
+        onChangeComplete.mock.calls.map(([color]) => color.toHsbString()),
+      ).toEqual([
+        'hsba(240, 100%, 100%, 0.40)',
+        reason === 'disabledAlpha'
+          ? 'hsb(40, 100%, 100%)'
+          : 'hsba(40, 100%, 100%, 0.20)',
+      ]);
+    },
+  );
+
+  it.each([0.4, 0.7])(
+    'Uses current alpha %s for a drag without an edit after touchcancel',
+    a => {
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      const props = { onChange, onChangeComplete };
+      const { rerender } = render(<ColorPicker {...props} value="red" />);
+      const alpha = screen.getByLabelText('Alpha');
+      const spy = spyElementPrototypes(HTMLElement, {
+        getBoundingClientRect: () => new DOMRect(0, 0, 100, 100),
+      });
+      try {
+        fireEvent.touchStart(alpha, { touches: [{ pageX: 40, pageY: 0 }] });
+        fireEvent.touchCancel(document);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(onChange.mock.calls[0][0].toHsbString()).toBe(
+        'hsba(0, 100%, 100%, 0.40)',
+      );
+      expect(onChangeComplete).not.toHaveBeenCalled();
+
+      // With zero-sized bounds the next drag completes without onChange.
+      const blue = new Color({ r: 0, g: 0, b: 255, a });
+      rerender(<ColorPicker {...props} value={blue} />);
+      fireEvent.mouseDown(alpha);
+      fireEvent.mouseUp(document);
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChangeComplete).toHaveBeenCalledTimes(1);
+      expect(onChangeComplete.mock.calls[0][0].toHsb()).toEqual(blue.toHsb());
+    },
+  );
+
   it('onDragChange should respect value change', () => {
     const spy = spyElementPrototypes(HTMLElement, {
       getBoundingClientRect: () => ({
@@ -1491,6 +1605,55 @@ describe('ColorPicker', () => {
       const [completedColor] = onChangeComplete.mock.calls.at(-1);
       expect(completedColor.getHue()).toBe(216);
     });
+
+    it.each([
+      ['Alpha', 'keyup'],
+      ['Alpha', 'blur'],
+      ['Hue', 'keyup'],
+      ['Hue', 'blur'],
+    ])(
+      'Should complete the last edited %s color on %s after a controlled value change',
+      (label, end) => {
+        const onChange = vi.fn();
+        const onChangeComplete = vi.fn();
+        const props = { onChange, onChangeComplete };
+        const { rerender } = render(
+          <ColorPicker {...props} value="rgba(255, 0, 0, 0.5)" />,
+        );
+        const slider = screen.getByLabelText(label);
+        const key = { key: 'ArrowRight' };
+        fireEvent.keyDown(slider, key);
+        const isHue = label === 'Hue';
+        if (isHue) {
+          fireEvent.keyDown(slider, { ...key, repeat: true });
+        }
+        const [edited] = onChange.mock.calls.at(-1);
+        expect(edited.toHsb()).toEqual(
+          isHue ? { h: 2, s: 1, b: 1, a: 0.5 } : { h: 0, s: 1, b: 1, a: 0.51 },
+        );
+
+        rerender(<ColorPicker {...props} value="rgba(0, 0, 255, 0.2)" />);
+        expect(onChangeComplete).not.toHaveBeenCalled();
+        if (end === 'blur') {
+          fireEvent.focusOut(slider, { relatedTarget: document.body });
+        } else {
+          fireEvent.keyUp(slider, key);
+        }
+        expect(onChangeComplete).toHaveBeenCalledTimes(1);
+        expect(onChangeComplete.mock.calls[0][0].toHsb()).toEqual(
+          edited.toHsb(),
+        );
+
+        fireEvent.keyDown(slider, key);
+        fireEvent.keyUp(slider, key);
+        expect(onChangeComplete).toHaveBeenCalledTimes(2);
+        expect(onChangeComplete.mock.calls[1][0].toHsb()).toEqual(
+          isHue
+            ? { h: 241, s: 1, b: 1, a: 0.2 }
+            : { h: 240, s: 1, b: 1, a: 0.21 },
+        );
+      },
+    );
 
     it('Should step from the latest value on rapid saturation presses', () => {
       render(<Controlled />);

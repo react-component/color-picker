@@ -99,6 +99,60 @@ describe('ColorPicker', () => {
     vi.useRealTimers();
   });
 
+  function renderDragTrack(name: string, width: number, height: number) {
+    const onChange = vi.fn();
+    const onChangeComplete = vi.fn();
+    const { container } = render(
+      <ColorPicker
+        defaultValue="#ff0000"
+        onChange={onChange}
+        onChangeComplete={onChangeComplete}
+      />,
+    );
+    const track = container.querySelector(`.rc-color-picker-${name}`);
+    const handle = track.querySelector(
+      '.rc-color-picker-handler',
+    ).parentElement;
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 20, 200, 100),
+    );
+    vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, width, height),
+    );
+    return { track, onChange, onChangeComplete };
+  }
+
+  it.each([
+    ['select', { s: 0.25, b: 0.75 }],
+    ['slider-hue', { h: 90 }],
+    ['slider-alpha', { a: 0.25 }],
+  ] as const)(
+    'drags %s with a non-uniformly scaled handle',
+    (name, expected) => {
+      const { track, onChange, onChangeComplete } = renderDragTrack(
+        name,
+        12,
+        20,
+      );
+      fireEvent.mouseDown(track, { clientX: 110, clientY: 70 });
+      fireEvent.mouseMove(document, { clientX: 60, clientY: 45 });
+      fireEvent.mouseUp(document);
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChangeComplete).toHaveBeenCalledTimes(1);
+      expect(onChangeComplete.mock.calls[0][0].toHsb()).toMatchObject(expected);
+    },
+  );
+
+  it.each([
+    [0, 12],
+    [12, 0],
+  ])('ignores a %d by %d handle', (width, height) => {
+    const { track, onChange } = renderDragTrack('select', width, height);
+    fireEvent.mouseDown(track, { clientX: 60, clientY: 45 });
+    fireEvent.mouseUp(document);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('Should component render correct', () => {
     const { container } = render(<ColorPicker defaultValue={defaultColor} />);
     expect(container).toMatchSnapshot();

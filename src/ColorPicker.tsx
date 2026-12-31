@@ -7,7 +7,7 @@ import { clsx } from 'clsx';
 import { Color } from './color';
 import ColorBlock from './components/ColorBlock';
 import Picker from './components/Picker';
-import DefaultSlider from './components/Slider';
+import DefaultSlider, { SliderEditContext } from './components/Slider';
 import useColorState from './hooks/useColorState';
 import useComponent, { type Components } from './hooks/useComponent';
 import type {
@@ -129,6 +129,10 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
 
     // A controlled value can change between a slider edit and its completion.
     const pending = React.useRef<PendingSliderEdits>({});
+    const clearEdit = React.useCallback((type: HsbaColorType) => {
+      delete pending.current[type];
+    }, []);
+
     // panelRender can also remove the whole group without unmounting ColorPicker.
     const clearEdits = React.useCallback((node?: HTMLDivElement | null) => {
       if (!node) {
@@ -138,18 +142,16 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
     useLayoutEffect(() => clearEdits, [Slider, disabled, clearEdits]);
     useLayoutEffect(() => {
       if (disabledAlpha) {
-        delete pending.current.alpha;
+        clearEdit('alpha');
       }
-    }, [disabledAlpha]);
+    }, [disabledAlpha, clearEdit]);
 
     const getSliderEvents = (
       type: HsbaColorType,
       getColor: (value: number) => Color,
     ) => ({
       ...(Slider === DefaultSlider && {
-        onDragCancel: () => {
-          delete pending.current[type];
-        },
+        onDragCancel: () => clearEdit(type),
       }),
       onChange: (next: number) => {
         const color = getColor(next);
@@ -158,7 +160,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
       },
       onChangeComplete: (next: number) => {
         const edit = pending.current[type];
-        delete pending.current[type];
+        clearEdit(type);
         // A custom slider can also complete with its own value.
         onChangeComplete?.(edit?.value === next ? edit.color : getColor(next));
       },
@@ -220,9 +222,11 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
 
     return (
       <div className={mergeCls} style={style} ref={ref}>
-        {typeof panelRender === 'function'
-          ? panelRender(defaultPanel)
-          : defaultPanel}
+        <SliderEditContext.Provider value={clearEdit}>
+          {typeof panelRender === 'function'
+            ? panelRender(defaultPanel)
+            : defaultPanel}
+        </SliderEditContext.Provider>
       </div>
     );
   },

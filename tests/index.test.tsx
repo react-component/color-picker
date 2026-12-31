@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import { expect } from 'vitest';
 import type { BaseSliderProps } from '../src';
 import ColorPicker, { Color } from '../src';
+import DefaultSlider from '../src/components/Slider';
 import { defaultColor } from '../src/util';
 
 vi.mock('@rc-component/trigger', async () => {
@@ -870,6 +871,8 @@ describe('ColorPicker', () => {
     const onChangeComplete = vi.fn();
     const props = { components: { slider: Slider }, onChangeComplete };
     const { rerender } = render(<ColorPicker {...props} value="red" />);
+    expect(sliders.alpha).not.toHaveProperty('onDragCancel');
+    expect(sliders.hue).not.toHaveProperty('onDragCancel');
 
     // The same number can be pending on both sliders.
     sliders.alpha.onChange(40);
@@ -970,6 +973,121 @@ describe('ColorPicker', () => {
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChangeComplete).toHaveBeenCalledTimes(1);
       expect(onChangeComplete.mock.calls[0][0].toHsb()).toEqual(blue.toHsb());
+    },
+  );
+
+  it.each(['memoized slider touchcancel', 'alpha key change'])(
+    'Uses the current color for a drag without an edit after %s',
+    reason => {
+      const memoized = reason === 'memoized slider touchcancel';
+      const replaceAlpha = (panel: React.ReactElement<any>) => {
+        const [picker, container] = panel.props.children;
+        const [group, block] = container.props.children;
+        const [hue, alpha] = group.props.children;
+        const nextAlpha = React.cloneElement(alpha, { key: 'new-alpha' });
+        const nextGroup = React.cloneElement(group, null, hue, nextAlpha);
+        const next = React.cloneElement(container, null, nextGroup, block);
+        return React.cloneElement(panel, null, picker, next);
+      };
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      const components = memoized
+        ? { slider: React.memo(DefaultSlider) }
+        : undefined;
+      const props = { components, onChange, onChangeComplete };
+      const { rerender } = render(
+        <ColorPicker {...props} value="rgba(255, 0, 0, 0.49)" />,
+      );
+      const alpha = screen.getByLabelText('Alpha');
+      const hue = screen.getByLabelText('Hue');
+      let handleHeight = 18;
+      const spy = spyElementPrototypes(HTMLElement, {
+        getBoundingClientRect(this: HTMLElement) {
+          return this.classList.contains('rc-color-picker-slider')
+            ? new DOMRect(0, 0, 100, 18)
+            : new DOMRect(0, 0, 18, handleHeight);
+        },
+      });
+      try {
+        if (memoized) {
+          fireEvent.touchStart(alpha, { touches: [{ pageX: 50, pageY: 0 }] });
+          fireEvent.touchCancel(document);
+        } else {
+          fireEvent.keyDown(alpha, { key: 'ArrowRight' });
+        }
+        expect(onChange.mock.calls[0][0].toHsbString()).toBe(
+          'hsba(0, 100%, 100%, 0.50)',
+        );
+
+        const blue = new Color('rgba(0, 0, 255, 0.5)');
+        rerender(
+          <ColorPicker
+            {...props}
+            value={blue}
+            panelRender={memoized ? undefined : replaceAlpha}
+          />,
+        );
+        expect(screen.getByLabelText('Hue')).toBe(hue);
+        expect(screen.getByLabelText('Alpha') === alpha).toBe(memoized);
+        expect(onChangeComplete).not.toHaveBeenCalled();
+
+        // A non-square handle skips onChange but still completes the drag.
+        handleHeight = 12;
+        fireEvent.mouseDown(screen.getByLabelText('Alpha'));
+        fireEvent.mouseUp(document);
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChangeComplete).toHaveBeenCalledTimes(1);
+        expect(onChangeComplete.mock.calls[0][0].toHsb()).toEqual(blue.toHsb());
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  it.each(['touchcancel', 'key change'])(
+    'Keeps a controlled hue drag across an alpha %s',
+    reason => {
+      const spy = spyElementPrototypes(HTMLElement, {
+        getBoundingClientRect: () => new DOMRect(0, 0, 100, 100),
+      });
+      const onChange = vi.fn();
+      const onChangeComplete = vi.fn();
+      const KeyedSlider = (props: BaseSliderProps) => (
+        <DefaultSlider
+          {...props}
+          key={props.type === 'alpha' ? props.value : undefined}
+        />
+      );
+      const slider =
+        reason === 'touchcancel' ? React.memo(DefaultSlider) : KeyedSlider;
+      const props = { components: { slider }, onChange, onChangeComplete };
+      try {
+        const { rerender } = render(<ColorPicker {...props} value="red" />);
+        const hue = screen.getByLabelText('Hue');
+        fireEvent.mouseDown(hue, { clientX: 25 });
+        rerender(<ColorPicker {...props} value="rgba(0, 0, 255, 0.5)" />);
+        fireEvent.mouseMove(document, { clientX: 50 });
+        const [edited] = onChange.mock.calls.at(-1);
+        expect(edited.toHsbString()).toBe('hsba(180, 100%, 100%, 0.50)');
+
+        const alpha = screen.getByLabelText('Alpha');
+        fireEvent.touchStart(alpha, { touches: [{ pageX: 40, pageY: 0 }] });
+        // Recomputing hue from the latest controlled value would lose the edit's alpha.
+        rerender(<ColorPicker {...props} value="rgba(0, 0, 255, 0.2)" />);
+        if (reason === 'touchcancel') {
+          fireEvent.touchCancel(document);
+        } else {
+          expect(screen.getByLabelText('Alpha')).not.toBe(alpha);
+          expect(screen.getByLabelText('Hue')).toBe(hue);
+        }
+        fireEvent.mouseUp(document);
+        expect(onChangeComplete).toHaveBeenCalledTimes(1);
+        expect(onChangeComplete.mock.calls[0][0].toHsb()).toEqual(
+          edited.toHsb(),
+        );
+      } finally {
+        spy.mockRestore();
+      }
     },
   );
 

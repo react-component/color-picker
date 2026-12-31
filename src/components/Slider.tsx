@@ -3,7 +3,7 @@ import useColorDrag from '../hooks/useColorDrag';
 import type { HsbaColorType, TransformOffset } from '../interface';
 import Palette from './Palette';
 
-import { useEvent } from '@rc-component/util';
+import { useEvent, useLayoutEffect } from '@rc-component/util';
 import { clsx } from 'clsx';
 import { Color } from '../color';
 import { calcOffset, calculateColor } from '../util';
@@ -24,6 +24,10 @@ export interface BaseSliderProps {
   color: Color;
   'aria-label'?: string;
 }
+
+export const SliderEditContext = React.createContext<
+  ((type: HsbaColorType) => void) | null
+>(null);
 
 const Slider: React.FC<
   BaseSliderProps & { onDragCancel?: () => void }
@@ -47,6 +51,14 @@ const Slider: React.FC<
   const transformRef = useRef<HTMLDivElement>(null);
   const colorRef = useRef<Color | null>(null);
 
+  // A wrapped slider can be canceled or remounted independently of its group.
+  const clearEdit = React.useContext(SliderEditContext);
+  const cancelEdit = React.useCallback(
+    () => clearEdit?.(type),
+    [clearEdit, type],
+  );
+  useLayoutEffect(() => cancelEdit, [cancelEdit]);
+
   const getValue = (c: Color) => {
     return type === 'hue' ? c.getHue() : c.a * 100;
   };
@@ -66,7 +78,7 @@ const Slider: React.FC<
 
   const cancelDrag = useEvent(() => {
     colorRef.current = null;
-    onDragCancel?.();
+    (onDragCancel ?? cancelEdit)();
   });
 
   const [offset, dragStartHandle] = useColorDrag({

@@ -754,34 +754,22 @@ describe('ColorPicker', () => {
     expect(onChange).toHaveBeenCalledTimes(2);
   });
 
-  it('Should drag boundary cases work', () => {
-    const spyDom = spyElementPrototypes(HTMLElement, {
-      getBoundingClientRect: () => ({
-        x: 0,
-        y: 100,
-        width: 0,
-        height: 0,
-      }),
-    });
-    const App = () => {
-      const [value, setValue] = useState(defaultColor);
-      return (
-        <>
-          <div className="pick-color">{value.toHsbString()}</div>
-          <ColorPicker value={value} onChange={setValue} />
-        </>
-      );
-    };
-    const { container } = render(<App />);
-    expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(215, 91%, 100%)',
+  it('ignores drags when the handle has no size', () => {
+    const onChange = vi.fn();
+    const { container } = render(<ColorPicker onChange={onChange} />);
+    const palette = container.querySelector('.rc-color-picker-select');
+    const handle = palette.querySelector(
+      '.rc-color-picker-handler',
+    ).parentElement;
+    vi.spyOn(palette, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 100, 100),
     );
-    doMouseMove(container, 0, 9999);
-    expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(215, 91%, 100%)',
+    vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 0, 0),
     );
 
-    spyDom.mockRestore();
+    doMouseMove(container, 0, 9999);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('Should hsb string work', () => {

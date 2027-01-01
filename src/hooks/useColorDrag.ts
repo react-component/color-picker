@@ -107,11 +107,8 @@ function useColorDrag(
       y: direction === 'x' ? offsetValue.y : offsetY,
     };
 
-    // Exclusion of boundary cases
-    if (
-      (targetWidth === 0 && targetHeight === 0) ||
-      targetWidth !== targetHeight
-    ) {
+    // Independent X/Y scaling can turn a square handle into a rectangle.
+    if (!targetWidth || !targetHeight) {
       return false;
     }
 

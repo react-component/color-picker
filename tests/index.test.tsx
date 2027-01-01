@@ -780,34 +780,50 @@ describe('ColorPicker', () => {
     expect(container).toMatchSnapshot();
   });
 
-  it('Should drag boundary cases work', () => {
-    const spyDom = spyElementPrototypes(HTMLElement, {
-      getBoundingClientRect: () => ({
-        x: 0,
-        y: 100,
-        width: 0,
-        height: 0,
-      }),
-    });
-    const App = () => {
-      const [value, setValue] = useState(defaultColor);
-      return (
-        <>
-          <div className="pick-color">{value.toHsbString()}</div>
-          <ColorPicker value={value} onChange={setValue} />
-        </>
-      );
-    };
-    const { container } = render(<App />);
-    expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(215, 91%, 100%)',
+  it.each([
+    [0, 100],
+    [100, 0],
+  ])('ignores a collapsed %i × %i palette during a drag', (width, height) => {
+    const onChange = vi.fn();
+    const { container } = render(<ColorPicker onChange={onChange} />);
+    const palette = container.querySelector('.rc-color-picker-select');
+    const handle = palette.querySelector(
+      '.rc-color-picker-handler',
+    ).parentElement;
+    vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 12, 12),
     );
-    doMouseMove(container, 0, 9999);
-    expect(container.querySelector('.pick-color').innerHTML).toBe(
-      'hsb(215, 91%, 100%)',
+    const rect = vi.spyOn(palette, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(0, 0, 100, 100));
+    fireEvent.mouseDown(palette, { clientX: 20, clientY: 30 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    rect.mockReturnValue(new DOMRect(0, 0, width, height));
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 50 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    rect.mockReturnValue(new DOMRect(0, 0, 100, 100));
+    fireEvent.mouseMove(document, { clientX: 60, clientY: 70 });
+    fireEvent.mouseUp(document);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores drags when the handle has no size', () => {
+    const onChange = vi.fn();
+    const { container } = render(<ColorPicker onChange={onChange} />);
+    const palette = container.querySelector('.rc-color-picker-select');
+    const handle = palette.querySelector(
+      '.rc-color-picker-handler',
+    ).parentElement;
+    vi.spyOn(palette, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 100, 100),
+    );
+    vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 0, 0),
     );
 
-    spyDom.mockRestore();
+    doMouseMove(container, 0, 9999);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('Should hsb string work', () => {

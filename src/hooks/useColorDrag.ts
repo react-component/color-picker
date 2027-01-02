@@ -115,6 +115,16 @@ function useColorDrag(
     onDragChange?.(calcOffset);
   };
 
+  const updateDrag = (point: Point) => {
+    try {
+      updateOffset(point);
+    } catch (error) {
+      removeListeners();
+      onDragCancel?.();
+      throw error;
+    }
+  };
+
   function getDragPoint(e: EventType) {
     if (!('touches' in e)) {
       return e;
@@ -132,7 +142,7 @@ function useColorDrag(
     const point = getDragPoint(e);
     if (point) {
       e.preventDefault();
-      updateOffset(point);
+      updateDrag(point);
     }
   };
 
@@ -183,13 +193,7 @@ function useColorDrag(
       doc.removeEventListener('touchend', onDragStop);
       doc.removeEventListener('touchcancel', onDragStop);
     };
-    try {
-      updateOffset(start);
-    } catch (error) {
-      removeListeners();
-      onDragCancel?.();
-      throw error;
-    }
+    updateDrag(start);
   };
 
   return [offsetValue, onDragStart];

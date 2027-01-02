@@ -2,13 +2,15 @@ import { fireEvent, renderHook } from '@testing-library/react';
 import useColorDrag from '../src/hooks/useColorDrag';
 import { defaultColor } from '../src/util';
 
-it('cleans up the drag if the initial change throws', () => {
+it.each(['initial', 'move', 'touchmove'])('cancels failed %s', phase => {
   const node = document.createElement('div');
   vi.spyOn(node, 'getBoundingClientRect').mockReturnValue(
     new DOMRect(0, 0, 100, 100),
   );
-  const error = new Error('initial change failed');
-  const onDragChange = vi.fn().mockImplementationOnce(() => {
+  const error = new Error('change failed');
+  const onDragChange = vi.fn();
+  if (phase !== 'initial') onDragChange.mockImplementationOnce(() => {});
+  onDragChange.mockImplementationOnce(() => {
     throw error;
   });
   const onDragCancel = vi.fn();
@@ -25,17 +27,48 @@ it('cleans up the drag if the initial change throws', () => {
     }),
   );
 
-  const start = () => result.current[1](new MouseEvent('mousedown'));
-  expect(start).toThrow(error);
-  const move = new MouseEvent('mousemove', { cancelable: true });
+  const touch = phase === 'touchmove';
+  const point = { identifier: 7, pageX: 20, pageY: 30 } as Touch;
+  const moveType = touch ? 'touchmove' : 'mousemove';
+  const moveEvent = () =>
+    touch
+      ? new TouchEvent('touchmove', {
+          changedTouches: [point],
+          cancelable: true,
+        })
+      : new MouseEvent('mousemove', { cancelable: true });
+  const start = () =>
+    result.current[1](
+      touch
+        ? new TouchEvent('touchstart', { changedTouches: [point] })
+        : new MouseEvent('mousedown'),
+    );
+  const end = () =>
+    touch
+      ? fireEvent.touchEnd(document, { changedTouches: [point] })
+      : fireEvent.mouseUp(document);
+
+  if (phase === 'initial') {
+    expect(start).toThrow(error);
+  } else {
+    const listen = vi.spyOn(document, 'addEventListener');
+    try {
+      start();
+      const [, onMove] = listen.mock.calls.find(([type]) => type === moveType)!;
+      expect(() => (onMove as EventListener)(moveEvent())).toThrow(error);
+    } finally {
+      listen.mockRestore();
+    }
+  }
+  const move = moveEvent();
   fireEvent(document, move);
-  fireEvent.mouseUp(document);
+  end();
   expect(move.defaultPrevented).toBe(false);
-  expect(onDragChange).toHaveBeenCalledTimes(1);
+  expect(onDragChange).toHaveBeenCalledTimes(phase === 'initial' ? 1 : 2);
   expect(onDragChangeComplete).not.toHaveBeenCalled();
   expect(onDragCancel).toHaveBeenCalledTimes(1);
 
   start();
-  fireEvent.mouseUp(document);
+  end();
   expect(onDragChangeComplete).toHaveBeenCalledTimes(1);
 });

@@ -2,13 +2,23 @@ import type { CSSProperties } from 'react';
 import React, { forwardRef, useMemo } from 'react';
 import { ColorPickerPrefixCls, defaultColor } from './util';
 
+import { useLayoutEffect } from '@rc-component/util';
 import { clsx } from 'clsx';
 import { Color } from './color';
 import ColorBlock from './components/ColorBlock';
 import Picker from './components/Picker';
+import DefaultSlider, { SliderEditContext } from './components/Slider';
 import useColorState from './hooks/useColorState';
 import useComponent, { type Components } from './hooks/useComponent';
-import type { BaseColorPickerProps, ColorGenInput } from './interface';
+import type {
+  BaseColorPickerProps,
+  ColorGenInput,
+  HsbaColorType,
+} from './interface';
+
+type PendingSliderEdits = Partial<
+  Record<HsbaColorType, { value: number; color: Color }>
+>;
 
 const defaultLocale: Required<BaseColorPickerProps>['locale'] = {
   picker: 'Color picker',
@@ -117,27 +127,44 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
     const getAlphaColor = (alpha: number) =>
       new Color(colorValue.setA(alpha / 100));
 
-    // Slider change
-    const onHueChange = (hue: number) => {
-      handleChange(getHueColor(hue), { type: 'hue', value: hue });
-    };
+    // A controlled value can change between a slider edit and its completion.
+    const pending = React.useRef<PendingSliderEdits>({});
+    const clearEdit = React.useCallback((type: HsbaColorType) => {
+      delete pending.current[type];
+    }, []);
 
-    const onAlphaChange = (alpha: number) => {
-      handleChange(getAlphaColor(alpha), { type: 'alpha', value: alpha });
-    };
-
-    // Complete
-    const onHueChangeComplete = (hue: number) => {
-      if (onChangeComplete) {
-        onChangeComplete(getHueColor(hue));
+    // panelRender can also remove the whole group without unmounting ColorPicker.
+    const clearEdits = React.useCallback((node?: HTMLDivElement | null) => {
+      if (!node) {
+        pending.current = {};
       }
-    };
-
-    const onAlphaChangeComplete = (alpha: number) => {
-      if (onChangeComplete) {
-        onChangeComplete(getAlphaColor(alpha));
+    }, []);
+    useLayoutEffect(() => clearEdits, [Slider, disabled, clearEdits]);
+    useLayoutEffect(() => {
+      if (disabledAlpha) {
+        clearEdit('alpha');
       }
-    };
+    }, [disabledAlpha, clearEdit]);
+
+    const getSliderEvents = (
+      type: HsbaColorType,
+      getColor: (value: number) => Color,
+    ) => ({
+      ...(Slider === DefaultSlider && {
+        onDragCancel: () => clearEdit(type),
+      }),
+      onChange: (next: number) => {
+        const color = getColor(next);
+        pending.current[type] = { value: next, color };
+        handleChange(color, { type, value: next });
+      },
+      onChangeComplete: (next: number) => {
+        const edit = pending.current[type];
+        clearEdit(type);
+        // A custom slider can also complete with its own value.
+        onChangeComplete?.(edit?.value === next ? edit.color : getColor(next));
+      },
+    });
 
     // ============================ Render ============================
     const mergeCls = clsx(`${prefixCls}-panel`, className, {
@@ -160,6 +187,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
         />
         <div className={`${prefixCls}-slider-container`}>
           <div
+            ref={clearEdits}
             className={clsx(`${prefixCls}-slider-group`, {
               [`${prefixCls}-slider-group-disabled-alpha`]: disabledAlpha,
             })}
@@ -170,8 +198,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
               colors={HUE_COLORS}
               max={359}
               value={colorValue.getHue()}
-              onChange={onHueChange}
-              onChangeComplete={onHueChangeComplete}
+              {...getSliderEvents('hue', getHueColor)}
               aria-label={mergedLocale.hue}
             />
             {!disabledAlpha && (
@@ -183,8 +210,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
                   { percent: 100, color: alphaColor },
                 ]}
                 value={colorValue.a * 100}
-                onChange={onAlphaChange}
-                onChangeComplete={onAlphaChangeComplete}
+                {...getSliderEvents('alpha', getAlphaColor)}
                 aria-label={mergedLocale.alpha}
               />
             )}
@@ -196,9 +222,11 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
 
     return (
       <div className={mergeCls} style={style} ref={ref}>
-        {typeof panelRender === 'function'
-          ? panelRender(defaultPanel)
-          : defaultPanel}
+        <SliderEditContext.Provider value={clearEdit}>
+          {typeof panelRender === 'function'
+            ? panelRender(defaultPanel)
+            : defaultPanel}
+        </SliderEditContext.Provider>
       </div>
     );
   },

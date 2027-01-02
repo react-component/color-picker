@@ -3,7 +3,7 @@ import useColorDrag from '../hooks/useColorDrag';
 import type { HsbaColorType, TransformOffset } from '../interface';
 import Palette from './Palette';
 
-import { useEvent } from '@rc-component/util';
+import { useEvent, useLayoutEffect } from '@rc-component/util';
 import { clsx } from 'clsx';
 import { Color } from '../color';
 import { calcOffset, calculateColor } from '../util';
@@ -25,13 +25,20 @@ export interface BaseSliderProps {
   'aria-label'?: string;
 }
 
-const Slider: React.FC<BaseSliderProps> = props => {
+export const SliderEditContext = React.createContext<
+  ((type: HsbaColorType) => void) | null
+>(null);
+
+const Slider: React.FC<
+  BaseSliderProps & { onDragCancel?: () => void }
+> = props => {
   const {
     prefixCls,
     colors,
     disabled,
     onChange,
     onChangeComplete,
+    onDragCancel,
     color,
     type,
     min,
@@ -42,7 +49,15 @@ const Slider: React.FC<BaseSliderProps> = props => {
 
   const sliderRef = useRef<HTMLDivElement>(null);
   const transformRef = useRef<HTMLDivElement>(null);
-  const colorRef = useRef<Color>(color);
+  const colorRef = useRef<Color | null>(null);
+
+  // A wrapped slider can be canceled or remounted independently of its group.
+  const clearEdit = React.useContext(SliderEditContext);
+  const cancelEdit = React.useCallback(
+    () => clearEdit?.(type),
+    [clearEdit, type],
+  );
+  useLayoutEffect(() => cancelEdit, [cancelEdit]);
 
   const getValue = (c: Color) => {
     return type === 'hue' ? c.getHue() : c.a * 100;
@@ -61,6 +76,11 @@ const Slider: React.FC<BaseSliderProps> = props => {
     onChange(getValue(calcColor));
   });
 
+  const cancelDrag = useEvent(() => {
+    colorRef.current = null;
+    (onDragCancel ?? cancelEdit)();
+  });
+
   const [offset, dragStartHandle] = useColorDrag({
     color,
     targetRef: transformRef,
@@ -68,8 +88,11 @@ const Slider: React.FC<BaseSliderProps> = props => {
     calculate: () => calcOffset(color, type),
     onDragChange,
     onDragChangeComplete() {
-      onChangeComplete(getValue(colorRef.current));
+      const latest = colorRef.current ?? color;
+      colorRef.current = null;
+      onChangeComplete(getValue(latest));
     },
+    onDragCancel: cancelDrag,
     direction: 'x',
     disabledDrag: disabled,
   });
